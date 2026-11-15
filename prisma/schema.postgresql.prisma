@@ -1,0 +1,331 @@
+// ReServe - Production PostgreSQL Schema (Neon / Supabase / Railway)
+// Compatible with Prisma Client 5.x
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  passwordHash String
+  role         String        // DONOR, RECEIVER, DELIVERY_PARTNER, ADMIN
+  name         String
+  phone        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  donorProfile    DonorProfile?
+  receiverProfile ReceiverProfile?
+  riderProfile    RiderProfile?
+  notifications   Notification[]
+  badges          UserBadge[]
+  complaintsFiled Complaint[]       @relation("ComplaintsFiled")
+  auditLogs       AuditLog[]
+
+  @@index([role])
+}
+
+model DonorProfile {
+  id               String     @id @default(cuid())
+  userId           String     @unique
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationName String
+  organizationType String     // Hotel, Restaurant, Caterer, Wedding hall, Canteen, Hostel mess, Corporate cafeteria, Event organizer, Other
+  contactPerson    String
+  email            String
+  phone            String
+  address          String
+  latitude         Float
+  longitude        Float
+  fssaiLicense     String?
+  csrContactEmail  String?
+  logoUrl          String?
+  isVerified       Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  donations  Donation[]
+  csrReports CsrReport[]
+}
+
+model ReceiverProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationName    String
+  organizationType    String   // Orphanage, Old Age Home, Shelter, Community Center, Slum Welfare, Other
+  contactPerson       String
+  address             String
+  latitude            Float
+  longitude           Float
+  headcount           Int      @default(50)
+  adultsCount         Int      @default(30)
+  childrenCount       Int      @default(15)
+  elderlyCount        Int      @default(5)
+  dietaryConstraint   String   @default("VEGETARIAN") // VEGETARIAN, NON_VEGETARIAN, VEGAN, JAIN
+  storageCapacityKg   Float    @default(50.0)
+  acceptingHoursStart String   @default("08:00")
+  acceptingHoursEnd   String   @default("21:00")
+  canAcceptAtNight    Boolean  @default(false)
+  hasOwnVehicle       Boolean  @default(false)
+  registrationDocUrl  String?
+  status              String   @default("ACCEPTING") // ACCEPTING, NOT_ACCEPTING, SUSPENDED
+  verificationStatus  String   @default("VERIFIED") // PENDING, VERIFIED, REJECTED
+  rejectionReason     String?
+  reliabilityScore    Float    @default(0.95)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  allocations Allocation[]
+  offers      Offer[]
+  deliveries  Delivery[]
+}
+
+model RiderProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  phone              String
+  partnerType        String   @default("VOLUNTEER") // VOLUNTEER, NGO_DRIVER, PAID_RIDER
+  vehicleType        String   @default("BIKE") // BIKE, CAR, VAN
+  maxCapacityKg      Float    @default(20.0)
+  serviceRadiusKm    Float    @default(15.0)
+  isAvailable        Boolean  @default(true)
+  currentLatitude    Float    @default(12.9716)
+  currentLongitude   Float    @default(77.5946)
+  points             Int      @default(0)
+  verificationStatus String   @default("VERIFIED") // PENDING, VERIFIED, REJECTED
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  deliveries Delivery[]
+}
+
+model Donation {
+  id                      String   @id @default(cuid())
+  donorId                 String
+  donor                   DonorProfile @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  status                  String   @default("PENDING_MATCH") // PENDING_MATCH, MATCHED, IN_DELIVERY, COMPLETED, EXPIRED, CANCELLED
+  cookedAt                DateTime
+  packedAt                DateTime
+  storageCondition        String   // ROOM_TEMPERATURE, HOT_HELD, REFRIGERATED, DRY_PACKAGED
+  packagingAvailable      Boolean  @default(true)
+  pickupAddress           String
+  pickupLatitude          Float
+  pickupLongitude         Float
+  pickupWindowStart       DateTime
+  pickupWindowEnd         DateTime
+  expiresAt               DateTime
+  deliveryPreference      String   @default("VOLUNTEER") // SELF_PICKUP, VOLUNTEER, NGO_VEHICLE, PAID_RIDER
+  photoUrl                String?
+  safetyChecklistConfirmed Boolean  @default(true)
+  totalServingsEstimated  Int      @default(0)
+  totalWeightKg           Float    @default(0.0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  items       DonationItem[]
+  allocations Allocation[]
+  deliveries  Delivery[]
+
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model DonationItem {
+  id                    String   @id @default(cuid())
+  donationId            String
+  donation              Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  foodName              String
+  category              String   // RICE_BIRYANI, DAL_GRAVY, ROTI_BREAD, DRY_SABZI, SWEETS, SNACKS, PACKAGED, FRUITS, OTHER
+  quantity              Float
+  unit                  String   // KILOGRAMS, LITRES, PIECES, PACKETS, VESSELS, TRAYS
+  dietaryType           String   @default("VEGETARIAN") // VEGETARIAN, NON_VEGETARIAN, VEGAN, JAIN
+  approxKgPerContainer  Float?
+  servingsEstimated     Int      @default(0)
+  weightKg              Float    @default(0.0)
+  createdAt             DateTime @default(now())
+}
+
+model Allocation {
+  id                  String   @id @default(cuid())
+  donationId          String
+  donation            Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  receiverId          String
+  receiver            ReceiverProfile @relation(fields: [receiverId], references: [id], onDelete: Cascade)
+  allocatedMeals      Int
+  priorityScore       Float
+  scoreBreakdownJson  String   // JSON stringified score breakdown
+  explanationJson     String   // JSON stringified narrative explanation
+  status              String   @default("PLANNED") // PLANNED, OFFERED, ACCEPTED, DECLINED, EXPIRED, CANCELLED
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  offer      Offer?
+  delivery   Delivery?
+
+  @@index([status])
+}
+
+model Offer {
+  id           String     @id @default(cuid())
+  allocationId String     @unique
+  allocation   Allocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+  receiverId   String
+  receiver     ReceiverProfile @relation(fields: [receiverId], references: [id], onDelete: Cascade)
+  status       String     @default("PENDING") // PENDING, ACCEPTED, DECLINED, EXPIRED
+  expiresAt    DateTime
+  respondedAt  DateTime?
+  declineReason String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model Delivery {
+  id                 String     @id @default(cuid())
+  allocationId       String     @unique
+  allocation         Allocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+  donationId         String
+  donation           Donation   @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  receiverId         String
+  receiver           ReceiverProfile @relation(fields: [receiverId], references: [id], onDelete: Cascade)
+  riderId            String?
+  rider              RiderProfile? @relation(fields: [riderId], references: [id], onDelete: SetNull)
+  status             String     @default("ASSIGNED") // ASSIGNED, EN_ROUTE_TO_PICKUP, PICKED_UP, EN_ROUTE_TO_DROP, DELIVERED, CANCELLED
+  pickupOtp          String     // 4-digit numeric OTP
+  dropoffOtp         String     // 4-digit numeric OTP
+  pickupOtpAttempts  Int        @default(0)
+  dropoffOtpAttempts Int        @default(0)
+  pickedUpAt         DateTime?
+  deliveredAt        DateTime?
+  distanceKm         Float      @default(0.0)
+  handoverPhotoUrl   String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  feedback Feedback?
+
+  @@index([status])
+}
+
+model Feedback {
+  id                 String   @id @default(cuid())
+  deliveryId         String   @unique
+  delivery           Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  actualMealsServed  Int
+  foodQualityRating  Int      @default(5) // 1 to 5
+  spoiledFoodIssue   Boolean  @default(false)
+  shortQuantityIssue Boolean  @default(false)
+  lateDeliveryIssue  Boolean  @default(false)
+  comments           String?
+  submittedAt        DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   // DONATION, OFFER, DELIVERY, VERIFICATION, COMPLAINT, SYSTEM
+  isRead    Boolean  @default(false)
+  linkUrl   String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model Badge {
+  id          String      @id @default(cuid())
+  code        String      @unique // FIRST_DELIVERY, TEN_DELIVERIES, THOUSAND_MEALS, NIGHT_HERO, RELIABLE_HERO
+  title       String
+  description String
+  icon        String
+  userBadges  UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId  String
+  badge    Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  earnedAt DateTime @default(now())
+
+  @@unique([userId, badgeId])
+}
+
+model Complaint {
+  id              String   @id @default(cuid())
+  reporterId      String
+  reporter        User     @relation("ComplaintsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  category        String   // QUALITY, SAFETY, LATE_ARRIVAL, MISBEHAVIOR, OTHER
+  description     String
+  status          String   @default("OPEN") // OPEN, INVESTIGATING, RESOLVED, DISMISSED
+  resolutionNotes String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status])
+}
+
+model VerificationRequest {
+  id            String    @id @default(cuid())
+  userId        String
+  role          String
+  documentUrl   String?
+  status        String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewerNotes String?
+  reviewedAt    DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+model AppSettings {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  valueJson  String   // JSON string of settings
+  updatedAt  DateTime @updatedAt
+}
+
+model CsrReport {
+  id                      String   @id @default(cuid())
+  reportId                String   @unique // e.g. CSR-2026-XXXX
+  donorId                 String
+  donor                   DonorProfile @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  startDate               DateTime
+  endDate                 DateTime
+  totalMeals              Int
+  peopleFed               Int
+  foodKgSaved             Float
+  co2eAvoidedKg           Float
+  receiversServedCount    Int
+  verifiedDeliveriesCount Int
+  reportHash              String
+  createdAt               DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  actorRole  String
+  action     String   // VERIFY_RECEIVER, UPDATE_SETTINGS, RESOLVE_COMPLAINT, etc.
+  entityType String
+  entityId   String
+  detailsJson String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorRole])
+  @@index([entityType])
+}
