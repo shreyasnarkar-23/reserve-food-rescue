@@ -96,6 +96,15 @@ export default async function ReceiverHistoryPage() {
                 </div>
 
                 <CardContent className="p-5 space-y-3 text-xs">
+                  {del.donation.photoUrl && (
+                    <div className="h-44 w-full rounded-xl overflow-hidden border border-gray-100 bg-forest-950/5">
+                      <img
+                        src={del.donation.photoUrl}
+                        alt={del.donation.items[0]?.foodName || "Surplus food"}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <span className="text-ink-secondary text-[11px] block">Food Preparation</span>

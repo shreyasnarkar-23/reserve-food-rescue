@@ -141,6 +141,25 @@ export default async function DonationDetailsPage({ params }: DonationDetailsPro
           </div>
         </div>
 
+        {/* Attached Food Photo */}
+        {donation.photoUrl && (
+          <Card className="overflow-hidden border-emerald-900/10 bg-white">
+            <div className="relative h-64 sm:h-80 w-full bg-forest-950/5">
+              <img
+                src={donation.photoUrl}
+                alt={donation.items[0]?.foodName || "Surplus food photograph"}
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="p-3 bg-bg-subtle border-t border-gray-100 flex items-center justify-between text-xs text-ink-secondary">
+              <span className="font-semibold text-emerald-800">
+                Verified donor food photograph attached
+              </span>
+              <span>Logged with listing</span>
+            </div>
+          </Card>
+        )}
+
         {/* Food Items Breakdown */}
         <Card>
           <CardHeader className="pb-3">

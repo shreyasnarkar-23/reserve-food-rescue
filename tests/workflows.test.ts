@@ -161,6 +161,7 @@ describe("Pre-Deployment End-to-End Workflows", () => {
         pickupWindowEnd: new Date(Date.now() + 2 * 3600 * 1000),
         expiresAt,
         deliveryPreference: "VOLUNTEER",
+        photoUrl: "https://s3.neon.tech/reserve-public/test-food.jpg",
         totalServingsEstimated: servingsResult.totalMeals,
         totalWeightKg: servingsResult.totalWeightKg,
         safetyChecklistConfirmed: true,
@@ -182,6 +183,7 @@ describe("Pre-Deployment End-to-End Workflows", () => {
     donationId = donation.id;
     expect(donation.id).toBeDefined();
     expect(donation.items.length).toBe(2);
+    expect(donation.photoUrl).toBe("https://s3.neon.tech/reserve-public/test-food.jpg");
     expect(donation.status).toBe("PENDING_MATCH");
   });
 
@@ -240,8 +242,8 @@ describe("Pre-Deployment End-to-End Workflows", () => {
       headcount: updatedReceiver.headcount,
       currentReceivedTodayMeals: 0,
       storageCapacityKg: 100,
-      acceptingHoursStart: "08:00",
-      acceptingHoursEnd: "22:00",
+      acceptingHoursStart: "00:00",
+      acceptingHoursEnd: "23:59",
       canAcceptAtNight: true,
       dietaryConstraint: updatedReceiver.dietaryConstraint as any,
       latitude: updatedReceiver.latitude,

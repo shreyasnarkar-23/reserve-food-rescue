@@ -7,7 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { UtensilsCrossed, Building2, Heart, Bike, ArrowRight, Loader2, AlertCircle } from "lucide-react";
+import {
+  UtensilsCrossed,
+  Building2,
+  Heart,
+  Bike,
+  ArrowRight,
+  Loader2,
+  AlertCircle,
+  FileText,
+  UploadCloud,
+  CheckCircle2,
+  Trash2,
+} from "lucide-react";
 
 function RegisterContent() {
   const router = useRouter();
@@ -50,6 +62,74 @@ function RegisterContent() {
   const [maxCapacityKg, setMaxCapacityKg] = useState(20);
   const [serviceRadiusKm, setServiceRadiusKm] = useState(15);
 
+  // Receiver document upload states
+  const [registrationDocKey, setRegistrationDocKey] = useState<string | null>(null);
+  const [docFileName, setDocFileName] = useState<string | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [docUploadError, setDocUploadError] = useState<string | null>(null);
+
+  const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setDocUploadError(null);
+
+    // Validate size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setDocUploadError("File size exceeds 5MB limit. Please upload a smaller PDF.");
+      return;
+    }
+
+    // Validate extension / MIME
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setDocUploadError("Only PDF documents are supported for NGO registration certificates.");
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      // 1. Obtain a secured, time-limited pre-registration upload intent token
+      const intentRes = await fetch("/api/upload/intent", { method: "POST" });
+      if (!intentRes.ok) {
+        throw new Error("Could not initialize secure upload authorization.");
+      }
+      const { token } = await intentRes.json();
+
+      // 2. Upload to the restricted pre-registration endpoint
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("type", "PRIVATE_DOCUMENT");
+      formData.append("intentToken", token);
+
+      const uploadRes = await fetch("/api/upload", {
+        method: "POST",
+        headers: {
+          "x-upload-intent": token,
+        },
+        body: formData,
+      });
+
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok) {
+        throw new Error(uploadData.error || "Failed to upload registration document.");
+      }
+
+      setRegistrationDocKey(uploadData.key);
+      setDocFileName(file.name);
+    } catch (err: any) {
+      console.error("Document upload error:", err);
+      setDocUploadError(err?.message || "Failed to upload document. Please try again.");
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const removeDoc = () => {
+    setRegistrationDocKey(null);
+    setDocFileName(null);
+    setDocUploadError(null);
+  };
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,6 +170,9 @@ function RegisterContent() {
         payload.acceptingHoursEnd = acceptingHoursEnd;
         payload.canAcceptAtNight = canAcceptAtNight;
         payload.hasOwnVehicle = hasOwnVehicle;
+        if (registrationDocKey) {
+          payload.registrationDocKey = registrationDocKey;
+        }
       } else if (role === "DELIVERY_PARTNER") {
         payload.partnerType = partnerType;
         payload.vehicleType = vehicleType;
@@ -414,6 +497,84 @@ function RegisterContent() {
                     />
                     <span>Has own vehicle for self-pickup</span>
                   </label>
+                </div>
+
+                {/* NGO Registration Document Upload */}
+                <div className="space-y-2 pt-2 border-t border-emerald-900/10">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="ngoDoc" className="text-xs font-semibold text-forest-950 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Registration Certificate / 80G / Trust Deed (PDF)</span>
+                    </Label>
+                    <span className="text-[10px] text-ink-secondary bg-gray-100 px-2 py-0.5 rounded-full font-medium">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary leading-relaxed">
+                    Attach official NGO registration documents (trust deed, 12A/80G, or society certificate) for expedited verification.
+                  </p>
+
+                  {docUploadError && (
+                    <div className="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 text-xs p-2.5 rounded-lg">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{docUploadError}</span>
+                    </div>
+                  )}
+
+                  {docFileName ? (
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                      <div className="flex items-center gap-2 text-emerald-800 font-medium truncate">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                        <span className="truncate">{docFileName}</span>
+                        <span className="text-[10px] text-emerald-600 font-bold bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                          Uploaded
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={removeDoc}
+                        className="text-xs text-red-600 hover:text-red-800 font-semibold p-1 hover:bg-red-50 rounded transition-colors"
+                        title="Remove document"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <input
+                        id="ngoDoc"
+                        type="file"
+                        accept="application/pdf"
+                        onChange={handleDocUpload}
+                        disabled={uploadingDoc}
+                        className="hidden"
+                      />
+                      <label
+                        htmlFor="ngoDoc"
+                        className={`flex items-center justify-center gap-2.5 w-full p-4 border-2 border-dashed rounded-xl cursor-pointer transition-colors ${
+                          uploadingDoc
+                            ? "bg-gray-50 border-gray-300 cursor-not-allowed text-gray-400"
+                            : "border-emerald-900/20 hover:border-emerald-600 hover:bg-emerald-50/50 text-forest-900"
+                        }`}
+                      >
+                        {uploadingDoc ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                            <span className="text-xs font-semibold text-ink-secondary">
+                              Securing and uploading PDF document...
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <UploadCloud className="w-4 h-4 text-emerald-700" />
+                            <span className="text-xs font-semibold">
+                              Click to attach Certificate (PDF max 5MB)
+                            </span>
+                          </>
+                        )}
+                      </label>
+                    </div>
+                  )}
                 </div>
               </>
             )}

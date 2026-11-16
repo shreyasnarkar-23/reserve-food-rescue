@@ -20,24 +20,34 @@ export async function GET(req: NextRequest) {
     });
 
     const items = [
-      ...receivers.map((r) => ({
-        id: r.id,
-        name: r.organizationName,
-        type: r.organizationType,
-        contact: `${r.user.name} (${r.user.phone})`,
-        address: r.address,
-        headcount: r.headcount,
-        diet: r.dietaryConstraint,
-        docUrl: r.registrationDocUrl || undefined,
-        entityType: "RECEIVER" as const,
-      })),
+      ...receivers.map((r) => {
+        const docUrl = r.registrationDocUrl
+          ? `/api/documents/${encodeURIComponent(r.registrationDocUrl)}`
+          : undefined;
+
+        return {
+          id: r.id,
+          name: r.organizationName,
+          type: r.organizationType,
+          contact: `${r.user.name} (${r.user.phone})`,
+          address: r.address,
+          headcount: r.headcount,
+          diet: r.dietaryConstraint,
+          docKey: r.registrationDocUrl || undefined,
+          docUrl,
+          hasDoc: Boolean(r.registrationDocUrl),
+          entityType: "RECEIVER" as const,
+        };
+      }),
       ...riders.map((r) => ({
         id: r.id,
         name: r.user.name,
         type: "Volunteer Rider",
         contact: r.user.phone,
         address: "Bengaluru Area",
+        docKey: undefined,
         docUrl: undefined,
+        hasDoc: false,
         entityType: "RIDER" as const,
       })),
     ];

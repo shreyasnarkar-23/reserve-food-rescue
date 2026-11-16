@@ -3,11 +3,10 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   CheckSquare,
-  ShieldCheck,
   XCircle,
   CheckCircle2,
   ArrowLeft,
@@ -15,6 +14,7 @@ import {
   FileText,
   Loader2,
   AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 
 interface VerificationItem {
@@ -25,53 +25,37 @@ interface VerificationItem {
   address: string;
   headcount?: number;
   diet?: string;
+  docKey?: string;
   docUrl?: string;
+  hasDoc?: boolean;
   entityType: "RECEIVER" | "RIDER";
 }
 
 export default function AdminVerificationsPage() {
   const [items, setItems] = useState<VerificationItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadVerifications() {
+      setLoading(true);
+      setError(null);
       try {
         const res = await fetch("/api/admin/verify");
         if (res.ok) {
           const data = await res.json();
-          if (data.items && data.items.length > 0) {
-            setItems(data.items);
-            return;
-          }
+          setItems(data.items || []);
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          setError(errData.error || "Failed to load pending verifications");
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("Failed to load verifications:", err);
+        setError("Failed to load pending verifications. Please check network connection.");
+      } finally {
+        setLoading(false);
       }
-
-      // Demonstration pending verification candidates fallback
-      setItems([
-        {
-          id: "REC-VERIF-101",
-          name: "Ashwini Destitute Care Shelter",
-          type: "Destitute Shelter",
-          contact: "Ramesh Nayak (+91 98450 11111)",
-          address: "Pipeline Road, Yeshwanthpur, Bengaluru",
-          headcount: 50,
-          diet: "NON_VEGETARIAN",
-          docUrl: "NGO_Registration_Certificate_2026.pdf",
-          entityType: "RECEIVER",
-        },
-        {
-          id: "RID-VERIF-202",
-          name: "Arjun Gowda",
-          type: "Volunteer Rider",
-          contact: "+91 98450 99881",
-          address: "Jayanagar 4th Block, Bengaluru",
-          docUrl: "Driving_License_KA01.pdf",
-          entityType: "RIDER",
-        },
-      ]);
     }
 
     loadVerifications();
@@ -89,14 +73,20 @@ export default function AdminVerificationsPage() {
           entityId: item.id,
           entityType: item.entityType,
           action,
-          rejectionReason: action === "REJECT" ? "Document incomplete" : null,
+          rejectionReason: action === "REJECT" ? "Document incomplete or unverified" : null,
         }),
       });
 
-      // Remove from pending UI list
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Failed to ${action.toLowerCase()} application`);
+      }
+
+      // Remove from pending UI list ONLY on successful response
       setItems((prev) => prev.filter((i) => i.id !== item.id));
     } catch (err: any) {
-      setItems((prev) => prev.filter((i) => i.id !== item.id));
+      console.error(`Error during verification action (${action}):`, err);
+      setError(err?.message || `Failed to process ${action.toLowerCase()} request. Application remains in queue.`);
     } finally {
       setProcessingId(null);
     }
@@ -142,7 +132,12 @@ export default function AdminVerificationsPage() {
           </div>
         )}
 
-        {items.length === 0 ? (
+        {loading ? (
+          <div className="p-12 text-center text-xs text-ink-secondary flex items-center justify-center gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+            <span>Loading verification queue...</span>
+          </div>
+        ) : items.length === 0 ? (
           <Card className="border-dashed bg-white p-12 text-center space-y-3">
             <CheckSquare className="w-12 h-12 text-emerald-600 mx-auto" />
             <h3 className="text-base font-bold text-forest-950">Verification Queue Clear</h3>
@@ -181,13 +176,47 @@ export default function AdminVerificationsPage() {
                     </div>
                   </div>
 
-                  {item.headcount && (
-                    <div className="bg-bg-subtle p-3 rounded-xl border border-gray-100 flex items-center justify-between text-xs">
-                      <span>Beneficiary Capacity: <strong>{item.headcount} people</strong></span>
-                      <span>Dietary: <strong>{item.diet}</strong></span>
-                      <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                        <FileText className="w-3.5 h-3.5" /> {item.docUrl}
-                      </span>
+                  {item.entityType === "RECEIVER" && (
+                    <div className="bg-bg-subtle p-3.5 rounded-xl border border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-4">
+                        {item.headcount && (
+                          <span>
+                            Beneficiary: <strong>{item.headcount} people</strong>
+                          </span>
+                        )}
+                        {item.diet && (
+                          <span>
+                            Dietary: <strong>{item.diet}</strong>
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        {(() => {
+                          const proxyUrl =
+                            item.docUrl ||
+                            (item.docKey
+                              ? `/api/documents/${encodeURIComponent(item.docKey)}`
+                              : null);
+
+                          return proxyUrl ? (
+                            <a
+                              href={proxyUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-xs hover:bg-emerald-100 transition-colors"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>View Certificate (PDF)</span>
+                              <ExternalLink className="w-3 h-3 text-emerald-600" />
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-medium">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                              No registration certificate uploaded
+                            </span>
+                          );
+                        })()}
+                      </div>
                     </div>
                   )}
 

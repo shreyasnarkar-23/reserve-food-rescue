@@ -21,6 +21,8 @@ import {
   ArrowLeft,
   Sparkles,
   Calculator,
+  Camera,
+  UploadCloud,
 } from "lucide-react";
 import { calculateServings, FoodCategory, MeasurementUnit } from "@/lib/core/servings";
 import { calculateExpiryTimestamp, StorageCondition, formatTimeRemaining } from "@/lib/core/expiry";
@@ -81,6 +83,44 @@ export default function NewDonationPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError("Photo exceeds the 5MB maximum allowed limit.");
+      return;
+    }
+
+    setPhotoError(null);
+    setPhotoUploading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("type", "PUBLIC");
+
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to upload food photograph");
+      }
+
+      setPhotoUrl(data.url);
+    } catch (err: any) {
+      setPhotoError(err.message || "Failed to upload food photograph");
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
 
   // Live calculations
   const servings = calculateServings(items);
@@ -141,6 +181,7 @@ export default function NewDonationPage() {
         pickupWindowStart: now.toISOString(),
         pickupWindowEnd: new Date(now.getTime() + 2 * 3600 * 1000).toISOString(),
         deliveryPreference,
+        photoUrl: photoUrl || undefined,
       };
 
       const res = await fetch("/api/donations", {
@@ -414,13 +455,88 @@ export default function NewDonationPage() {
             </CardContent>
           </Card>
 
-          {/* Section 4: Mandatory 5-Point Food Safety Checklist */}
+          {/* Section 4: Food Photograph Upload */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <Camera className="w-4 h-4 text-emerald-700" />
+                <CardTitle className="text-base font-bold">4. Food Photograph (Recommended)</CardTitle>
+              </div>
+              <CardDescription className="text-xs">
+                Upload a real-time photo of your prepared food to help shelters verify quality and encourage faster acceptance.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {photoError && (
+                <div className="p-3 bg-red-50 text-red-700 text-xs rounded-xl flex items-center gap-2 border border-red-200">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{photoError}</span>
+                </div>
+              )}
+
+              {photoUrl ? (
+                <div className="relative rounded-xl overflow-hidden border border-emerald-900/15 bg-forest-950/5 p-2">
+                  <div className="relative h-56 w-full rounded-lg overflow-hidden bg-white">
+                    <img
+                      src={photoUrl}
+                      alt="Food preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-xs px-1">
+                    <span className="text-emerald-700 font-semibold flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      Photograph verified &amp; attached
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs text-red-600 hover:text-red-700 border-red-200"
+                      onClick={() => setPhotoUrl(null)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 mr-1" /> Remove
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-emerald-600 transition-colors">
+                  <input
+                    type="file"
+                    id="food-photo-input"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handlePhotoUpload}
+                    disabled={photoUploading}
+                  />
+                  <label
+                    htmlFor="food-photo-input"
+                    className="cursor-pointer flex flex-col items-center space-y-2"
+                  >
+                    {photoUploading ? (
+                      <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+                    ) : (
+                      <UploadCloud className="w-8 h-8 text-emerald-700" />
+                    )}
+                    <div className="text-xs text-ink-primary font-semibold">
+                      {photoUploading ? "Uploading photograph to storage..." : "Click to upload food photograph"}
+                    </div>
+                    <p className="text-[11px] text-ink-secondary">
+                      Supports JPEG, PNG, WEBP up to 5 MB
+                    </p>
+                  </label>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Section 5: Mandatory 5-Point Food Safety Checklist */}
           <Card className="border-emerald-300 bg-white">
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-emerald-600" />
                 <CardTitle className="text-base font-bold">
-                  4. Mandatory FSSAI Food Safety Declaration
+                  5. Mandatory FSSAI Food Safety Declaration
                 </CardTitle>
               </div>
               <CardDescription className="text-xs">

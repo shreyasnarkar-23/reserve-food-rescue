@@ -29,8 +29,9 @@ interface OfferItem {
     allocatedMeals: number;
     priorityScore: number;
     donation: {
-      pickupAddress: string;
-      donor: {
+  pickupAddress: string;
+  photoUrl?: string | null;
+  donor: {
         organizationName: string;
         organizationType: string;
       };
@@ -227,6 +228,15 @@ export default function ReceiverOffersPage() {
                   </div>
 
                   <CardContent className="p-6 space-y-4 text-xs">
+                    {donation.photoUrl && (
+  <div className="w-full overflow-hidden rounded-xl border border-gray-200">
+    <img
+      src={donation.photoUrl}
+      alt="Donated food"
+      className="w-full max-h-72 object-cover"
+    />
+  </div>
+)}
                     <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                       <div>
                         <span className="text-ink-secondary block text-[11px]">Proposed Meal Allocation</span>

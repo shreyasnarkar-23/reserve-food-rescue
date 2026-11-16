@@ -16,6 +16,39 @@ export async function POST(req: NextRequest) {
 
     const cleanEmail = email.toLowerCase().trim();
 
+    // Validate registrationDocKey if provided for RECEIVER
+    let cleanDocKey: string | null = null;
+    const rawDocKey = body.registrationDocKey || body.registrationDocUrl;
+    if (rawDocKey) {
+      if (typeof rawDocKey !== "string") {
+        return NextResponse.json(
+          { error: "Invalid registration document reference format" },
+          { status: 400 }
+        );
+      }
+
+      const trimmedKey = rawDocKey.trim();
+
+      // Reject path traversal, arbitrary URLs or schemes, script injection
+      if (
+        trimmedKey.includes("..") ||
+        trimmedKey.startsWith("http://") ||
+        trimmedKey.startsWith("https://") ||
+        trimmedKey.startsWith("data:") ||
+        trimmedKey.startsWith("//") ||
+        trimmedKey.includes("://") ||
+        !/^[a-zA-Z0-9_\-\.\/]+$/.test(trimmedKey) ||
+        trimmedKey.length > 255
+      ) {
+        return NextResponse.json(
+          { error: "Invalid registration document storage key. Arbitrary external URLs are not permitted." },
+          { status: 400 }
+        );
+      }
+
+      cleanDocKey = trimmedKey;
+    }
+
     // Check if user already exists
     const existing = await prisma.user.findUnique({
       where: { email: cleanEmail },
@@ -79,6 +112,7 @@ export async function POST(req: NextRequest) {
             acceptingHoursEnd: body.acceptingHoursEnd || "21:00",
             canAcceptAtNight: Boolean(body.canAcceptAtNight),
             hasOwnVehicle: Boolean(body.hasOwnVehicle),
+            registrationDocUrl: cleanDocKey,
             status: "ACCEPTING",
             verificationStatus: initialVerificationStatus,
             reliabilityScore: 0.95,

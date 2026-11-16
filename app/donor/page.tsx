@@ -214,7 +214,16 @@ export default async function DonorDashboardPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {activeDonations.map((d) => (
-                <Card key={d.id} className="border-emerald-900/10 hover:shadow-md transition-shadow">
+                <Card key={d.id} className="border-emerald-900/10 hover:shadow-md transition-shadow overflow-hidden">
+                  {d.photoUrl && (
+                    <div className="h-40 w-full overflow-hidden bg-forest-950/5 border-b border-gray-100">
+                      <img
+                        src={d.photoUrl}
+                        alt="Food photo"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
                   <CardHeader className="pb-3">
                     <div className="flex items-start justify-between">
                       <div>
